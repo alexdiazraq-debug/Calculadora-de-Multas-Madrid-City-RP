@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Calculadora de Multas</title>
+<style>
+    body { font-family: Arial; background:#f2f2f2; padding:20px; }
+    .container { background:white; padding:20px; border-radius:8px; max-width:600px; margin:auto; }
+    input, select, button { padding:10px; margin:5px 0; width:100%; }
+    .resultado { margin-top:15px; padding:10px; background:#e8e8e8; border-radius:6px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Calculadora de Multas RP</h2>
+
+    <label>Nombre de la persona multada:</label>
+    <input type="text" id="persona" placeholder="Ej: Juan Pérez">
+
+    <label>Buscar artículo:</label>
+    <input type="text" id="buscar" placeholder="Ej: Agresión, Robo..." onkeyup="filtrarArticulos()">
+
+    <label>Seleccionar artículo:</label>
+    <select id="articulos"></select>
+
+    <button onclick="agregarArticulo()">Añadir Artículo</button>
+
+    <h3>Razón:</h3>
+    <div id="razon" class="resultado"></div>
+
+    <h3>Precio Total:</h3>
+    <div id="precio" class="resultado">0€</div>
+
+    <h3>Comando Final:</h3>
+    <div id="comando" class="resultado">/multar persona: razón: precio:</div>
+</div>
+
+<script>
+const listaArticulos = [
+    { nombre: "Agresión a civil", precio: 500 },
+    { nombre: "Agresión a funcionario", precio: 900 },
+    { nombre: "Robo con violencia", precio: 2500 },
+    { nombre: "Homicidio civil", precio: 4000 },
+    { nombre: "Allanamiento de propiedad privada", precio: 1800 },
+];
+
+let total = 0;
+let razon = [];
+
+function cargarArticulos() {
+    const select = document.getElementById("articulos");
+    select.innerHTML = "";
+    listaArticulos.forEach(a => {
+        select.innerHTML += `<option value="${a.nombre}|${a.precio}">${a.nombre} - ${a.precio}€</option>`;
+    });
+}
+
+function filtrarArticulos() {
+    const texto = document.getElementById("buscar").value.toLowerCase();
+    const select = document.getElementById("articulos");
+    select.innerHTML = "";
+    listaArticulos.filter(a => a.nombre.toLowerCase().includes(texto))
+        .forEach(a => {
+            select.innerHTML += `<option value="${a.nombre}|${a.precio}">${a.nombre} - ${a.precio}€</option>`;
+        });
+}
+
+function agregarArticulo() {
+    const valor = document.getElementById("articulos").value.split("|");
+    const nombre = valor[0];
+    const precio = parseInt(valor[1]);
+
+    razon.push(nombre);
+    total += precio;
+
+    actualizar();
+}
+
+function actualizar() {
+    document.getElementById("razon").innerText = razon.join(", ");
+    document.getElementById("precio").innerText = total + "€";
+
+    const persona = document.getElementById("persona").value || "persona";
+    document.getElementById("comando").innerText = `/multar ${persona}: ${razon.join(", ")}: ${total}€`;
+}
+
+cargarArticulos();
+</script>
+
+</body>
+</html>
