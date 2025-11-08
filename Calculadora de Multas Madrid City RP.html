@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Multar Persona — Versión RP Completa</title>
+<style>
+  body{font-family:Arial,Helvetica,sans-serif;margin:20px;background:#f6f8fa;color:#111}
+  h1{margin-bottom:8px}
+  label{font-weight:600}
+  #persona,#busqueda{width:100%;padding:8px;margin:6px 0 14px 0;border-radius:6px;border:1px solid #ccc}
+  .articulo{background:#fff;padding:8px;margin:6px 0;border-radius:6px;border:1px solid #e6e6e6;display:flex;align-items:center;gap:8px}
+  .articulo label{margin:0;flex:1}
+  .controls{display:flex;gap:8px;align-items:center}
+  select{padding:6px;border-radius:6px;border:1px solid #ccc}
+  .resultado{margin-top:18px;background:#fff;padding:12px;border-radius:8px;border:1px solid #e6e6e6}
+  .resultado p{margin:6px 0;word-break:break-word}
+  .topbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .btn{padding:8px 12px;border-radius:8px;border:0;background:#007bff;color:#fff;cursor:pointer;margin-top:6px}
+  .btn.secondary{background:#6c757d}
+  .small{font-size:0.9rem;color:#666}
+</style>
+</head>
+<body>
+  <h1>Multar Persona — Versión RP Completa</h1>
+
+  <div class="topbar">
+    <div style="flex:1">
+      <label for="persona">Persona (opcional):</label>
+      <input id="persona" placeholder="Nombre o identificación (opcional)"/>
+      <div class="small">Busca por artículo o por texto entre paréntesis, selecciona y copia el comando.</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <button class="btn" id="limpiar">Limpiar selección</button>
+      <button class="btn secondary" id="seleccionarTodo">Seleccionar todo visible</button>
+    </div>
+  </div>
+
+  <label for="busqueda">Buscar artículo (nombre o sanción):</label>
+  <input id="busqueda" placeholder="Escribe parte del nombre o la sanción..." />
+
+  <h2>Selecciona artículos</h2>
+  <div id="listaArticulos" aria-live="polite"></div>
+
+  <div class="resultado">
+    <p><strong>Artículo(s) seleccionado(s):</strong> <span id="razon"></span></p>
+    <p><strong>Precio total:</strong> €<span id="precio">0</span></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button class="btn" id="copiar">Copiar comando completo</button>
+      <button class="btn secondary" id="copiarSinPersona">Copiar sin persona (formato exacto)</button>
+    </div>
+    <div class="small" style="margin-top:8px">El botón copia exactamente: <code>/multar persona: razon: ... precio: ...</code></div>
+  </div>
+
+<script>
+// ===== Datos: todos los artículos según tu lista =====
+// Cada objeto tiene { id, nombre, precios: [..] }
+// He incluido las sanciones no monetarias entre paréntesis en "nombre" tal y como pediste.
+const articulos = [
+  { id:0, nombre:"Artículo 1, Título I: Mal uso del Código Penal (—)", precios:[550] },
+  { id:1, nombre:"Artículo 2, Título I: Corrupto en el Cuerpo de Seguridad de Policía (12.000€ + 3 Años cárcel + Expulsión del Cuerpo)", precios:[12000] },
+  { id:2, nombre:"Artículo 3, Título I: Corrupto dentro del Cuerpo de Juez (18.500€ + 4 Años cárcel + Expulsión de Juez)", precios:[18500] },
+  { id:3, nombre:"Artículo 4, Título I: Corrupto dentro del Cuerpo de Abogado (9.300€ + 3 Años y 8 meses-7 años cárcel + Expulsión de Abogado)", precios:[9300] },
+  { id:4, nombre:"Artículo 5, Título I: Arresto sin motivo (14.500€ + 2-6 Años cárcel + Declarar a juicio)", precios:[14500] },
+  { id:5, nombre:"Artículo 6, Título I: Corrupto dentro de la política (19.800€ + 3-6 Años cárcel + Expulsión de la política)", precios:[19800] },
+  { id:6, nombre:"Artículo 7, Título I: Aceptar soborno (Expulsión del Cuerpo + 8 Años cárcel) - Multas económicas (tramos)", precios:[350,1000,1300,2800,8000,19200,40000,70000,135000,300000,800000,1500000,2500000] },
+  { id:7, nombre:"Artículo 8, Título I: Intento de soborno (8 Años cárcel) - Multas económicas (tramos)", precios:[350,1000,1300,2800,8000,19200,40000,70000,135000,300000,800000,1500000,2500000] },
+
+  // Título II (gran listado)
+  { id:8, nombre:"Artículo 1, Título II: Agresión hacia un civil (500€ + 1 Mes cárcel)", precios:[500] },
+  { id:9, nombre:"Artículo 2, Título II: Agresión hacia un Funcionario Público (900€ + 3 meses de cárcel)", precios:[900] },
+  { id:10, nombre:"Artículo 3, Título II: Homicidio hacia un civil (4.000€ + 6 años de cárcel)", precios:[4000] },
+  { id:11, nombre:"Artículo 4, Título II: Homicidio hacia un Funcionario Público (6.500€ + 8 Años cárcel)", precios:[6500] },
+  { id:12, nombre:"Artículo 5, Título II: Varios homicidios hacia civiles (12.000€ + 15 Años cárcel)", precios:[12000] },
+  { id:13, nombre:"Artículo 6, Título II: Varios homicidios hacia Funcionarios Públicos (15.500€ + 18 Años cárcel)", precios:[15500] },
+  { id:14, nombre:"Artículo 7, Título II: Tortura (4.300€ + 2 Años cárcel)", precios:[4300] },
+  { id:15, nombre:"Artículo 8, Título II: Amenaza con un arma de fuego hacia un civil (3 Meses cárcel + 450€)", precios:[450] },
+  { id:16, nombre:"Artículo 9, Título II: Amenaza con un arma blanca hacia un civil (1 Mes cárcel + 250€)", precios:[250] },
+  { id:17, nombre:"Artículo 10, Título II: Amenaza con un arma de fuego hacia un funcionario público (1 Mes cárcel + 1.300€)", precios:[1300] },
+  { id:18, nombre:"Artículo 11, Título II: Amenaza con un arma blanca hacia un funcionario público (2 Mes cárcel + 600€)", precios:[600] },
+  { id:19, nombre:"Artículo 12, Título II: Amenaza hacia un civil (5 días calabozo + 500€)", precios:[500] },
+  { id:20, nombre:"Artículo 13, Título II: Amenaza hacia un funcionario público (1 Semana calabozo + 980€)", precios:[980] },
+  { id:21, nombre:"Artículo 14, Título II: Intento de agresión a un civil (500€ + 1 Semana cárcel)", precios:[500] },
+  { id:22, nombre:"Artículo 15, Título II: Intento de secuestro a un civil (2.000€ + 1 Año cárcel)", precios:[2000] },
+  { id:23, nombre:"Artículo 16, Título II: Secuestro a un civil (3.500€ + 3 Años cárcel)", precios:[3500] },
+  { id:24, nombre:"Artículo 17, Título II: Intento de agresión a un funcionario público (1.200€ + Cárcel 1 mes)", precios:[1200] },
+  { id:25, nombre:"Artículo 18, Título II: Intento de secuestro a un funcionario público (5.000€ + Cárcel 1 Año y 6 meses)", precios:[5000] },
+  { id:26, nombre:"Artículo 19, Título II: Secuestro a un funcionario público (6.900€ + Cárcel 5 años)", precios:[6900] },
+  { id:27, nombre:"Artículo 20, Título II: Intento de homicidio a un funcionario público (10.000€ + Cárcel 5 Años)", precios:[10000] },
+  { id:28, nombre:"Artículo 20.5, Título II: Intento de homicidio a un civil (7.000 € + Cárcel 5 Años)", precios:[7000] },
+  { id:29, nombre:"Artículo 21, Título II: Esconder/Ayudar a un criminal (Favorecimiento) (8.000€ + 7 Años cárcel)", precios:[8000] },
+  { id:30, nombre:"Artículo 22, Título II: Alteración del orden público (1.050€)", precios:[1050] },
+  { id:31, nombre:"Artículo 23, Título II: Racismo (1.500€)", precios:[1500] },
+  { id:32, nombre:"Artículo 24, Título II: Faltas de respeto a otro civil (200€)", precios:[200] },
+  { id:33, nombre:"Artículo 25, Título II: Faltas de respeto a otro funcionario público (650€)", precios:[650] },
+  { id:34, nombre:"Artículo 26, Título II: Dañar mobiliario urbano (350€ – 1.500€ dependiendo de los daños ocasionados)", precios:[350,1500] },
+  { id:35, nombre:"Artículo 27, Título II: Intento de violación (1.000€ + 5 Meses cárcel)", precios:[1000] },
+  { id:36, nombre:"Artículo 28, Título II: Violación (2.500€ + 1 Año cárcel)", precios:[2500] },
+  { id:37, nombre:"Artículo 29, Título II: Suplantación de identidad (2.500€)", precios:[2500] },
+  { id:38, nombre:"Artículo 30, Título II: Pertenecer a una organización ilegal (85.000€ + 20 Años cárcel)", precios:[85000] },
+  { id:39, nombre:"Artículo 31, Título II: Colaborar con una organización ilegal (45.000€ + 12 Años cárcel)", precios:[45000] },
+  { id:40, nombre:"Artículo 32, Título II: Circular en vía pública desnudo o semidesnudo (400€)", precios:[400] },
+  { id:41, nombre:"Artículo 33, Título II: Circular en vía pública sin camiseta (100€)", precios:[100] },
+  { id:42, nombre:"Artículo 34, Título II: Acoso sexual (2.300€ + 1 Año cárcel)", precios:[2300] },
+  { id:43, nombre:"Artículo 35, Título II: Negarse a identificarse (970€)", precios:[970] },
+  { id:44, nombre:"Artículo 36, Título II: Obstrucción a la justicia (Se debe dar aviso; 900€; 1 semana cárcel + 1.200€ en reincidencia)", precios:[0,900,1200] },
+  { id:45, nombre:"Artículo 37, Título II: Llevar máscara sin motivo (que cubra la cara entera) (500€)", precios:[500] },
+  { id:46, nombre:"Artículo 38, Título II: Convocar una manifestación ilegal y desordenada (3.500€ - 16.800€ variable según descontrol)", precios:[3500,16800] },
+  { id:47, nombre:"Artículo 39, Título II: Acoso o intimidación (1.150€)", precios:[1150] },
+  { id:48, nombre:"Artículo 40, Título II: Incitación al odio o la violencia (2.000€)", precios:[2000] },
+  { id:49, nombre:"Artículo 41, Título II: Delito de Estafa (2.100€ + devolver cantidad + cárcel 2 años)", precios:[2100] },
+  { id:50, nombre:"Artículo 42, Título II: No llevar documento de identificación encima (320€)", precios:[320] },
+  { id:51, nombre:"Artículo 43, Título II: Vacilar a cuerpos de la ley (850€ + 1 Semana cárcel)", precios:[850] },
+  { id:52, nombre:"Artículo 44, Título II: Desorden público (720€)", precios:[720] },
+  { id:53, nombre:"Artículo 45, Título II: Perseguir un coche patrulla (500€)", precios:[500] },
+  { id:54, nombre:"Artículo 46, Título II: Persona sin papeles (Deportación a su país)", precios:[0] },
+  { id:55, nombre:"Artículo 47, Título II: Abuso de menores (6.800€ + 4 Años cárcel)", precios:[6800] },
+  { id:56, nombre:"Artículo 48, Título II: Proxenetismo (3.500€ + 1 Año y 6 meses cárcel)", precios:[3500] },
+  { id:57, nombre:"Artículo 49, Título II: Maltrato animal (1.500€ + 5 Meses cárcel)", precios:[1500] },
+  { id:58, nombre:"Artículo 50, Título II: Causar lesiones físicas leves (150€ - 300€)", precios:[150,300] },
+  { id:59, nombre:"Artículo 51, Título II: Huir de la justicia (1.200€ + 5 Años cárcel)", precios:[1200] },
+  { id:60, nombre:"Artículo 52, Título II: Fraude Fiscal (40.000€ - 60.000€ + 6 Años cárcel)", precios:[40000,60000] },
+  { id:61, nombre:"Artículo 53, Título II: Obstrucción a Departamentos de Emergencia (aviso/600€; 5 días cárcel + 950€ si reincide)", precios:[0,600,950] },
+  { id:62, nombre:"Artículo 54, Título II: Despido improcedente (Indemnización al despedido del sueldo que queda de año)", precios:[0] },
+  { id:63, nombre:"Artículo 55, Título II: Robar material de la policía/médicos/bomberos/etc (2.900€ + 6 Meses cárcel)", precios:[2900] },
+  { id:64, nombre:"Artículo 56, Título II: Intento de soborno (2 Años cárcel) - Multas (tabla)", precios:[200,750,1200,2500,6800,17100,36000,65000,128000,290000,750000,2300000] },
+  { id:65, nombre:"Artículo 57, Título II: Otros usos indebidos que no son de caza de la Remington 870 (5.000€ + confiscación + 8 Meses cárcel)", precios:[5000] },
+  { id:66, nombre:"Artículo 58, Título II: Intento de huir de la justicia (500€ + 3 Años cárcel)", precios:[500] },
+  { id:67, nombre:"Artículo 59, Título II: Cooperar y ser cómplice de un criminal (3 Meses cárcel + 3.500€)", precios:[3500] },
+  { id:68, nombre:"Artículo 60, Título II: Cooperar y ser cómplice de una banda/mafia (2 Años cárcel + 7.500€)", precios:[7500] },
+  { id:69, nombre:"Artículo 61, Título II: Vandalismo (400€)", precios:[400] },
+  { id:70, nombre:"Artículo 63, Título II: Robo con intimidación a un civil (1.500€ + 3 meses cárcel)", precios:[1500] },
+  { id:71, nombre:"Artículo 64, Título II: Robo con violencia a un civil (2.500€ + Cárcel 6 meses)", precios:[2500] },
+  { id:72, nombre:"Artículo 65, Título II: Robo menor (5.000€ + Cárcel 1 año)", precios:[5000] },
+  { id:73, nombre:"Artículo 66, Título II: Robo medio (10.000€ + Cárcel 5 años)", precios:[10000] },
+  { id:74, nombre:"Artículo 67, Título II: Robo joyería (15.000€ + Cárcel 10 años)", precios:[15000] },
+  { id:75, nombre:"Artículo 68, Título II: Robo mayor (100.000€ + Cárcel 50 años)", precios:[100000] },
+  { id:76, nombre:"Artículo 69, Título II: Allanamiento de propiedad privada (1.800€ + Cárcel 3 años)", precios:[1800] },
+
+  // Título III - tráfico / secciones
+  { id:77, nombre:"Artículo 2, Título III, Sección 1: Conductor en mal estado (600€ + Confiscación del coche 1 semana)", precios:[600] },
+  { id:78, nombre:"Artículo 3, Título III, Sección 1: Provocar accidente leve sin heridos (800€ + Confiscación 2 semanas)", precios:[800] },
+  { id:79, nombre:"Artículo 4, Título III, Sección 1: Provocar accidente leve con heridos (1.400€ + Confiscación 3 semanas)", precios:[1400] },
+  { id:80, nombre:"Artículo 5, Título III, Sección 1: Provocar accidente grave (2.100€ + 1 Semana de cárcel + Confiscación 5 semanas)", precios:[2100] },
+  { id:81, nombre:"Artículo 6, Título III, Sección 1: Conducir sin el cinturón abrochado (480€)", precios:[480] },
+  { id:82, nombre:"Artículo 7, Título III, Sección 1: Estacionar en un lugar no permitido (150€)", precios:[150] },
+  { id:83, nombre:"Artículo 8, Título III, Sección 1: Estacionar indebidamente (100€)", precios:[100] },
+  { id:84, nombre:"Artículo 9, Título III, Sección 1: Ignorar señales de tráfico (500€)", precios:[500] },
+  { id:85, nombre:"Artículo 10, Título III, Sección 1: Saltarse un semáforo en rojo (150€)", precios:[150] },
+  { id:86, nombre:"Artículo 11, Título III, Sección 1: Uso excesivo del claxon (120€)", precios:[120] },
+  { id:87, nombre:"Artículo 12, Título III, Sección 1: Giro indebido (90€)", precios:[90] },
+  { id:88, nombre:"Artículo 13, Título III, Sección 1: Circular en sentido contrario (200€)", precios:[200] },
+  { id:89, nombre:"Artículo 14, Título III, Sección 1: No ceder el paso a vehículos de emergencia (950€)", precios:[950] },
+  { id:90, nombre:"Artículo 15, Título III, Sección 1: Realizar adelantamiento indebido (280€)", precios:[280] },
+  { id:91, nombre:"Artículo 16, Título III, Sección 1: Circular marcha atrás (260€)", precios:[260] },
+  { id:92, nombre:"Artículo 17, Título III, Sección 1: Saltarse un control de tráfico (1.200€ + 1 Mes cárcel)", precios:[1200] },
+  { id:93, nombre:"Artículo 18, Título III, Sección 1: Conducir un vehículo en malas condiciones (350€ + Confiscación 1 semana)", precios:[350] },
+  { id:94, nombre:"Artículo 19, Título III, Sección 1: Conducir bajo efectos de drogas/alcohol (1.000€ + 1 Mes cárcel + Incautación del vehículo)", precios:[1000] },
+  { id:95, nombre:"Artículo 20, Título III, Sección 1: Negarse a colaborar en un control de alcoholemia/drogas (1.700€ + 2 Meses cárcel)", precios:[1700] },
+  { id:96, nombre:"Artículo 21, Título III, Sección 1: No colocar los faros de noche (100€)", precios:[100] },
+  { id:97, nombre:"Artículo 22, Título III, Sección 1: No colocar los intermitentes al girar (40€)", precios:[40] },
+  { id:98, nombre:"Artículo 23, Título III, Sección 1: No colocar intermitentes de emergencia al aparcar en la acera (60€)", precios:[60] },
+  { id:99, nombre:"Artículo 24, Título III, Sección 1: Circular un vehículo pesado por un puente no apto (790€)", precios:[790] },
+  { id:100, nombre:"Artículo 25, Título III, Sección 1: Negarse a la inspección del vehículo (500€)", precios:[500] },
+  { id:101, nombre:"Artículo 26, Título III, Sección 1: Modificaciones ilegales en el vehículo (480€ + Retirada de las modificaciones)", precios:[480] },
+  { id:102, nombre:"Artículo 27, Título III, Sección 1: Circular un tractor por autopista/autovía (200€)", precios:[200] },
+  { id:103, nombre:"Artículo 28, Título III, Sección 1: Atropello (3 Meses cárcel + 800€ + Indemnización)", precios:[800] },
+  { id:104, nombre:"Artículo 29, Título III: Iniciar una persecución (1.000€ + 1 Año de cárcel)", precios:[1000] },
+  { id:105, nombre:"Artículo 30, Título III: Saltarse un stop (100€)", precios:[100] },
+  { id:106, nombre:"Artículo 31, Título III: Conducción temeraria (350€)", precios:[350] },
+  { id:107, nombre:"Artículo 32, Título III: Conducir con carnet expirado (250€ + 3 Meses cárcel)", precios:[250] },
+  { id:108, nombre:"Artículo 33, Título III: Fuga del lugar del accidente (500€ + Retirada de la licencia + 6 Meses cárcel)", precios:[500] },
+  { id:109, nombre:"Artículo 34, Título III: Robo de identidad vehicular (1.900€)", precios:[1900] },
+  { id:110, nombre:"Artículo 35, Título III: Delitos de transporte público (Destitución de empleo + 2.800€ + posible suspensión permiso)", precios:[2800] },
+  { id:111, nombre:"Artículo 36, Título III: Conducir mirando el móvil (200€)", precios:[200] },
+  { id:112, nombre:"Artículo 37, Título III: Circular sin placa de matrícula/no visible (200€)", precios:[200] },
+  { id:113, nombre:"Artículo 38, Título III: Conducir a baja velocidad por la autovía (100€)", precios:[100] },
+  { id:114, nombre:"Artículo 39, Título III: Circular por zona restringida/no permitida (200€)", precios:[200] },
+  { id:115, nombre:"Artículo 40, Título III: Ir con un menor de 12años en la parte delantera (150€)", precios:[150] },
+  { id:116, nombre:"Artículo 41, Título III: Conducir con prendas que limitan la libertad de movimientos (80€)", precios:[80] },
+  { id:117, nombre:"Artículo 42, Título III: Chocar a una patrulla (1.500€)", precios:[1500] },
+  { id:118, nombre:"Artículo 43, Título III: Conducir con un cortacésped por vía pública (450€ + confiscación cortacésped)", precios:[450] },
+  { id:119, nombre:"Artículo 44, Título III: Distracción al conducir (600€)", precios:[600] },
+  { id:120, nombre:"Artículo 45, Título III: Bloquear una carretera o una intersección y ocasionar tráfico (380€)", precios:[380] },
+  { id:121, nombre:"Artículo 46, Título III: Derrapar (250€)", precios:[250] },
+  { id:122, nombre:"Artículo 47, Título III: No bajar la velocidad al pasar al lado de un control policial (85€)", precios:[85] },
+
+  // Sección 2
+  { id:123, nombre:"Artículo 48, Título III, Sección 2: Conducir sin Carnet de Conducir (1.500€ + Incautación del vehículo)", precios:[1500] },
+  { id:124, nombre:"Artículo 49, Título III, Sección 2: Conducir sin el Carnet de Conducir encima (80€)", precios:[80] },
+  { id:125, nombre:"Artículo 50, Título III, Sección 2: Conducir un vehículo siendo menor de edad (2.500€ + Declaración de tutores)", precios:[2500] },
+
+  // Sección 3 - carreras ilegales
+  { id:126, nombre:"Artículo 51, Título III, Sección 3: Organizar una carrera ilegal (4.500€ + 7 meses cárcel)", precios:[4500] },
+  { id:127, nombre:"Artículo 52, Título III, Sección 3: Ocasionar un herido por una carrera ilegal (7.500€ + 3 Años cárcel)", precios:[7500] },
+  { id:128, nombre:"Artículo 53, Título III, Sección 3: Ocasionar un homicidio por una carrera ilegal (9.800€ + 6 Años cárcel)", precios:[9800] },
+  { id:129, nombre:"Artículo 54, Título III, Sección 3: Participar en una carrera ilegal (2.300€ + Incautación del vehículo 1 semana)", precios:[2300] },
+
+  // Título IV - armas
+  { id:130, nombre:"Artículo 1, Título IV, Sección 1: Venta ilegal de una navaja (300€)", precios:[300] },
+  { id:131, nombre:"Artículo 2, Título IV, Sección 1: Venta ilegal de una Beretta M9 (2.500€ + 1 Mes cárcel)", precios:[2500] },
+  { id:132, nombre:"Artículo 3, Título IV, Sección 1: Venta ilegal de una Colt M1911 (3.500€ + 1 Mes cárcel)", precios:[3500] },
+  { id:133, nombre:"Artículo 4, Título IV, Sección 1: Venta ilegal de una Remington 870 (5.000€ + 3 Meses cárcel)", precios:[5000] },
+  { id:134, nombre:"Artículo 5, Título IV, Sección 1: Venta de un AK-47 (8.500€ + 1 Año cárcel)", precios:[8500] },
+  { id:135, nombre:"Artículo 6, Título IV, Sección 1: Portar arma con licencia expirada (500€ + 1 Año cárcel + Retirada del arma)", precios:[500] },
+
+  // Porte sin licencia / distintos modelos
+  { id:136, nombre:"Artículo 12: Portar Beretta M9 (sin licencia) (1.000€ + Confiscación del arma)", precios:[1000] },
+  { id:137, nombre:"Artículo 13: Portar Colt M1911 (sin licencia) (1.500€ + Confiscación del arma)", precios:[1500] },
+  { id:138, nombre:"Artículo 14: Portar una TEC-9 (ilegal) (3.000€ + Confiscación del arma)", precios:[3000] },
+  { id:139, nombre:"Artículo 15: Portar AK-47 (ilegal) (5.000€ + 3 Meses cárcel + Confiscación del arma)", precios:[5000] },
+  { id:140, nombre:"Artículo 16: Portar bate (mal uso) (70€ + Confiscación del bate)", precios:[70] },
+  { id:141, nombre:"Artículo 17: Portar M14 (1.800€ + Confiscación)", precios:[1800] },
+  { id:142, nombre:"Artículo 18: Portar Desert Eagle (ilegal) (2.300€ + Confiscación)", precios:[2300] },
+  { id:143, nombre:"Artículo 19: Portar Remington 870 (Mal uso) (5.000€ + Confiscación)", precios:[5000] },
+  { id:144, nombre:"Artículo 20: Portar Revólver Lemat (ilegal) (4.000€ + Confiscación)", precios:[4000] },
+  { id:145, nombre:"Artículo 21: Portar PPSH 41 (ilegal) (3.500€ + Confiscación)", precios:[3500] },
+  { id:146, nombre:"Artículo 22: Portar Vector SMG (ilegal) (9.000€ + Confiscación)", precios:[9000] },
+  { id:147, nombre:"Artículo 23: Portar LMT L129A1 (ilegal) (7.000€ + Confiscación)", precios:[7000] },
+  { id:148, nombre:"Artículo 24: Portar Remington MSR (ilegal) (15.000€ + Confiscación)", precios:[15000] },
+  { id:149, nombre:"Artículo 25: Portar Navaja/Cuchillo (Mal uso) (500€ + Confiscación del arma blanca)", precios:[500] },
+
+  // Título V — administrativo / institucional / Monarquía
+  { id:150, nombre:"Artículo 1, Título V: Desacato a la ley (500€)", precios:[500] },
+  { id:151, nombre:"Artículo 2, Título V: Resistirse al arresto (350€)", precios:[350] },
+  { id:152, nombre:"Artículo 3, Título V: Mentir ante las autoridades (600€)", precios:[600] },
+  { id:153, nombre:"Artículo 4, Título V: Portar DNI falso (700€)", precios:[700] },
+  { id:154, nombre:"Artículo 6, Título V: Impago al trabajador (según importe) - faltas/ hurto", precios:[800,1800] },
+  { id:155, nombre:"Artículo 7, Título V: Intento de soborno (2.500€ + 2 Años cárcel)", precios:[2500] },
+  { id:156, nombre:"Artículo 8, Título V: Fraude electoral (35.000 € + retirada del partido + Cárcel 2 años)", precios:[35000] },
+  { id:157, nombre:"Artículo 9, Título V: Coacción electoral (700€ + posible privación derechos)", precios:[700] },
+  { id:158, nombre:"Artículo 10, Título V: Impago de multas (acumulación/embargo si >85k)", precios:[0] },
+  { id:159, nombre:"Artículo 11, Título V: Sabotaje Institucional (350€ + 3 Años cárcel)", precios:[350] },
+  { id:160, nombre:"Artículo 12, Título V: Abuso de Recursos Públicos (2.500€ + Destitución + 2 Años cárcel)", precios:[2500] },
+  { id:161, nombre:"Artículo 13, Título V: Malversación de fondos (Devolver fondos + Indemnización + 5 Años cárcel + 6.400€)", precios:[6400] },
+  { id:162, nombre:"Artículo 15, Título V: Tráfico de Documentos Oficiales (Confiscación de bienes + 4 Años cárcel)", precios:[0] },
+  { id:163, nombre:"Artículo 16, Título V: Delitos Informáticos contra la Administración (3.800€ + 4-7 Años cárcel)", precios:[3800] },
+  { id:164, nombre:"Artículo 17, Título V: Tráfico de Influencias (1.200€ + 3 Años cárcel)", precios:[1200] },
+  { id:165, nombre:"Artículo 18, Título V: Extorsión a Funcionarios (1.900€ + 3 Años cárcel)", precios:[1900] },
+  { id:166, nombre:"Artículo 19, Título V: Usurpación de funciones (6.000€ + 6 Años cárcel)", precios:[6000] },
+  { id:167, nombre:"Artículo 20, Título V: Incumplimiento Habeas Corpus (Destitución/Suspensión + 5.300€ + Juicio)", precios:[5300] },
+  { id:168, nombre:"Artículo 21, Título V: Obstrucción a la Fiscalización (2 Años cárcel)", precios:[0] },
+  { id:169, nombre:"Artículo 22, Título V: Delitos Ambientales en la Administración Pública (Trabajos comunitarios + 650€)", precios:[650] },
+  { id:170, nombre:"Artículo 23, Título V: Delitos de Encubrimiento (2 años cárcel + medidas)", precios:[0] },
+  { id:171, nombre:"Artículo 24, Título V: Llevar ropa idéntica de Cuerpos de Seguridad (800€ + devolver ropa)", precios:[800] },
+  { id:172, nombre:"Artículo 25, Título V: No hacer caso/no seguir indicaciones de un agente de la ley (500€)", precios:[500] },
+  { id:173, nombre:"Artículo 26, Título V: No tener DNI siendo mayor de 21 años (350€)", precios:[350] },
+  { id:174, nombre:"Artículo 27, Título V: Comercio ilegal de personas (10.000€ + 15 Años Cárcel)", precios:[10000] },
+  { id:175, nombre:"Artículo 28, Título V: Documentos falsos (2.500€ + Cárcel 1-3 años)", precios:[2500] },
+  { id:176, nombre:"Artículo 29, Título V: Darse a la fuga de un centro penitenciario (5.000€ + 5 Años añadidos)", precios:[5000] },
+  { id:177, nombre:"Artículo 30, Título V: Conspiración (1.800€ + 6 Meses cárcel)", precios:[1800] },
+  { id:178, nombre:"Artículo 31, Título V: Realizar una denuncia falsa (1.850€ + 9 Meses cárcel)", precios:[1850] },
+  { id:179, nombre:"Artículo 32, Título V: Incumplir una orden de alejamiento (1.300€ + 6 Meses cárcel)", precios:[1300] },
+  { id:180, nombre:"Artículo 33, Título V: Robos de secreto de estado (Cadena Perpetua)", precios:[0] },
+  { id:181, nombre:"Artículo 34, Título V: Atentado a la autoridad (20.000€ + Cárcel 15 años)", precios:[20000] },
+  { id:182, nombre:"Artículo 35, Título V: Intento de rebelión o Golpe de Estado fallido (120.000€ + Cadena perpetua)", precios:[120000] },
+  { id:183, nombre:"Artículo 36, Título V: Atentado Terrorista o atentado a la presidencia con arma/explosivo (500.000€ + Cadena perpetua)", precios:[500000] },
+  { id:184, nombre:"Artículo 37, Título V: Realización de un referéndum ilegal sin permiso (7.000€ + 2 Años cárcel)", precios:[7000] },
+  { id:185, nombre:"Artículo 38, Título V: Rebeldía ante el Estado (6.000€ + 7 Años cárcel)", precios:[6000] },
+  { id:186, nombre:"Artículo 39, Título V: Violar artículos de la Constitución Española (5.000€ + 3 Años cárcel)", precios:[5000] },
+  { id:187, nombre:"Artículo 40, Título V: Manipular pruebas (3.950€ + 8 Meses cárcel)", precios:[3950] },
+  { id:188, nombre:"Artículo 41, Título V: Espionaje (5.200€ + 3 Años cárcel)", precios:[5200] },
+  { id:189, nombre:"Artículo 42, Título V: Impago de deudas pendientes (Embargo posible)", precios:[0] },
+  { id:190, nombre:"Artículo 43, Título V: Intento Secuestro a miembro de la Monarquía (20.000€ + 18 Años cárcel)", precios:[20000] },
+  { id:191, nombre:"Artículo 44, Título V: Secuestro a miembro de la Monarquía (30.000€ + 20 Años cárcel)", precios:[30000] },
+  { id:192, nombre:"Artículo 45, Título V: Intento de agresión a un miembro de la Monarquía (6.800€ + 3.5 Años cárcel)", precios:[6800] },
+  { id:193, nombre:"Artículo 46, Título V: Agresión a un miembro de la Monarquía (15.000€ + 6 Años cárcel)", precios:[15000] },
+  { id:194, nombre:"Artículo 47, Título V: Intento de homicidio a un miembro de la Monarquía (80.000€ + 75 Años cárcel)", precios:[80000] },
+  { id:195, nombre:"Artículo 48, Título V: Homicidio a un miembro de la Monarquía (Cadena perpetua revisable + 120.000€ + 50 Años cárcel)", precios:[120000] },
+  { id:196, nombre:"Artículo 49, Título V: Atentado ante la Corona (Cadena perpetua + 150.000€)", precios:[150000] },
+  { id:197, nombre:"Artículo 50, Título V: Ataque por falsa bandera (20.000€ + 5 Años cárcel)", precios:[20000] },
+  { id:198, nombre:"Artículo 51, Título V: Falta de respeto a la Monarquía (950€ por falta)", precios:[950] },
+  { id:199, nombre:"Artículo 52, Título V: Amenaza a la Monarquía (3 Semana calabozo + 1200€)", precios:[1200] },
+  { id:200, nombre:"Artículo 53, Título V: Amenaza de muerte a la Monarquía (8 Semana calabozo + 3000€)", precios:[3000] },
+  { id:201, nombre:"Artículo 54, Título V: Acoso o intimidación a la Monarquía (3000€)", precios:[3000] },
+  { id:202, nombre:"Artículo 55, Título V: Amenaza con un arma de fuego hacia un miembro de la Monarquía (5 Meses cárcel + 5000€)", precios:[5000] },
+  { id:203, nombre:"Artículo 56, Título V: Amenaza con un arma blanca o contundente hacia un miembro de la Monarquía (3 Meses cárcel + 1500€)", precios:[1500] },
+  { id:204, nombre:"Artículo 57, Título V: Robo a la casa real (5 meses cárcel + 2000€)", precios:[2000] },
+
+  // Título VI — drogas
+  { id:205, nombre:"Artículo 1, Título VI: Posesión de sustancias ilegales (4.500€ + 10 Meses cárcel)", precios:[4500] },
+  { id:206, nombre:"Artículo 2, Título VI: Tráfico de sustancias ilegales (Pena 1-3 años; multas 601€ - 30.000€ por grados)", precios:[601,10400,20200,30000] },
+  { id:207, nombre:"Artículo 3, Título VI: Cultivo de plantas ilegales (12.800€ + 12 Años cárcel + confiscación)", precios:[12800] },
+  { id:208, nombre:"Artículo 4, Título VI: Consumo de estupefacientes en lugares públicos (1.200€)", precios:[1200] },
+  { id:209, nombre:"Artículo 5, Título VI: Promoción de sustancias ilegales (5.400€ + 2 Años cárcel)", precios:[5400] },
+  { id:210, nombre:"Artículo 6, Título VI: Elaboración de drogas (15.000€ + 15 Años cárcel)", precios:[15000] },
+  { id:211, nombre:"Artículo 7, Título VI: Comercio ilegal del tabaco (8.000€ + 5 Meses cárcel)", precios:[8000] },
+  { id:212, nombre:"Artículo 8, Título VI: Publicidad engañosa de sustancias nocivas (1.500€ + prohibición)", precios:[1500] },
+  { id:213, nombre:"Artículo 9, Título VI: Venta de bebidas alcohólicas a menores (4.600€ + cierre posible)", precios:[4600] },
+  { id:214, nombre:"Artículo 10, Título VI: Venta de drogas a menores (8.000€ + 3 Años cárcel + cierre)", precios:[8000] },
+  { id:215, nombre:"Artículo 11, Título VI: Comercio ilegal de medicamentos (2.700€ + 6 Meses cárcel)", precios:[2700] },
+  { id:216, nombre:"Artículo 12, Título VI: Fumar en un establecimiento prohibido (700€)", precios:[700] },
+  { id:217, nombre:"Artículo 13, Título VI: Ocasionar intoxicación pública (2.000€ + 1 Año cárcel)", precios:[2000] },
+
+  // Título IX — ciberdelitos
+  { id:218, nombre:"Artículo 1, Título IX: Ciber amenazas de muerte (3.000€ + 1 mes cárcel)", precios:[3000] },
+  { id:219, nombre:"Artículo 2, Título IX: Sexting (2.500€ + 1 año cárcel)", precios:[2500] },
+  { id:220, nombre:"Artículo 3, Título IX: Enviar vídeos/imágenes sin consentimiento (3.000€)", precios:[3000] },
+  { id:221, nombre:"Artículo 4, Título IX: Ciberbullying (1.500€)", precios:[1500] },
+  { id:222, nombre:"Artículo 5, Título IX: Ciberacoso (3.000€)", precios:[3000] },
+  { id:223, nombre:"Artículo 6, Título IX: Vacilar por redes sociales a entidades del Estado (100€)", precios:[100] },
+  { id:224, nombre:"Artículo 7, Título IX: Uso de la Deep Web (5.000€ + condenas por delitos)", precios:[5000] },
+  { id:225, nombre:"Artículo 8, Título IX: Faltas de respeto por redes sociales (350€)", precios:[350] }
+];
+
+// ===== Generación UI =====
+const listaDiv = document.getElementById('listaArticulos');
+const razonSpan = document.getElementById('razon');
+const precioSpan = document.getElementById('precio');
+const busquedaInput = document.getElementById('busqueda');
+const personaInput = document.getElementById('persona');
+
+function crearLista(filtrados){
+  listaDiv.innerHTML = '';
+  filtrados.forEach((art) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'articulo';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.id = 'art' + art.id;
+    checkbox.dataset.id = art.id;
+
+    const label = document.createElement('label');
+    label.htmlFor = checkbox.id;
+    label.textContent = art.nombre;
+
+    const controls = document.createElement('div');
+    controls.className = 'controls';
+
+    wrapper.appendChild(checkbox);
+    wrapper.appendChild(label);
+
+    if (art.precios && art.precios.length > 1) {
+      const select = document.createElement('select');
+      select.id = 'select' + art.id;
+      art.precios.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p;
+        opt.textContent = '€' + Number(p).toLocaleString();
+        select.appendChild(opt);
+      });
+      select.disabled = true;
+      controls.appendChild(select);
+
+      checkbox.addEventListener('change', () => {
+        select.disabled = !checkbox.checked;
+        actualizarResultados();
+      });
+      select.addEventListener('change', actualizarResultados);
+    } else {
+      checkbox.addEventListener('change', actualizarResultados);
+    }
+
+    wrapper.appendChild(controls);
+    listaDiv.appendChild(wrapper);
+  });
+}
+
+// Inicial: mostrar todos
+crearLista(articulos);
+actualizarResultados();
+
+function actualizarResultados(){
+  const checkboxes = document.querySelectorAll('#listaArticulos input[type=checkbox]');
+  const seleccionados = [];
+  let total = 0;
+  checkboxes.forEach(cb => {
+    if (cb.checked) {
+      const id = Number(cb.dataset.id);
+      const art = articulos.find(a => a.id === id);
+      if (!art) return;
+      let precio = 0;
+      if (art.precios && art.precios.length > 1) {
+        const sel = document.getElementById('select' + art.id);
+        precio = sel ? Number(sel.value) : Number(art.precios[0]||0);
+      } else {
+        precio = Number(art.precios && art.precios[0] ? art.precios[0] : 0);
+      }
+      total += precio;
+      seleccionados.push(art.nombre);
+    }
+  });
+
+  razonSpan.textContent = seleccionados.join(' · ');
+  precioSpan.textContent = total.toLocaleString();
+}
+
+// ===== Filtrado por búsqueda =====
+busquedaInput.addEventListener('input', () => {
+  const term = busquedaInput.value.trim().toLowerCase();
+  if (term === '') {
+    crearLista(articulos);
+    actualizarResultados();
+    return;
+  }
+  const filtrados = articulos.filter(a => a.nombre.toLowerCase().includes(term));
+  crearLista(filtrados);
+  // al recrear la lista, mantener las selecciones de las que ya estaban seleccionadas en la vista anterior
+  // (se realiza una actualización simple)
+  actualizarResultados();
+});
+
+// ===== Botones =====
+document.getElementById('limpiar').addEventListener('click', () => {
+  document.querySelectorAll('#listaArticulos input[type=checkbox]').forEach(cb => cb.checked = false);
+  document.querySelectorAll('#listaArticulos select').forEach(s => { s.disabled = true; s.selectedIndex = 0; });
+  actualizarResultados();
+});
+
+document.getElementById('seleccionarTodo').addEventListener('click', () => {
+  document.querySelectorAll('#listaArticulos input[type=checkbox]').forEach(cb => {
+    cb.checked = true;
+    const sel = document.getElementById('select' + cb.dataset.id);
+    if (sel) sel.disabled = false;
+  });
+  actualizarResultados();
+});
+
+// ===== Copiar comando EXACTO =====
+function construirComando(){
+  const razon = razonSpan.textContent || '';
+  const precio = precioSpan.textContent || '0';
+  // Persona opcional: si ha escrito algo, lo añadimos tras "persona:"; si no, lo dejamos vacío (tal y como pediste)
+  const persona = personaInput.value.trim();
+  // siempre formateamos exactamente: "/multar persona: razon: ... precio: ..."
+  // si persona está vacía, dejamos el campo después de "persona:" vacío
+  const personaPart = persona; // puede estar vacío
+  const comando = `/multar persona: ${personaPart} razon: ${razon} precio: ${precio}`;
+  return comando;
+}
+
+document.getElementById('copiar').addEventListener('click', async () => {
+  const texto = construirComando();
+  try {
+    await navigator.clipboard.writeText(texto);
+    alert('Comando copiado al portapapeles:\n' + texto);
+  } catch (e) {
+    prompt('Copia manualmente el comando:', texto);
+  }
+});
+
+// Botón que copia SIN persona (por si quieres exactamente sin nombre)
+document.getElementById('copiarSinPersona').addEventListener('click', async () => {
+  const razon = razonSpan.textContent || '';
+  const precio = precioSpan.textContent || '0';
+  const texto = `/multar persona: razon: ${razon} precio: ${precio}`;
+  try {
+    await navigator.clipboard.writeText(texto);
+    alert('Comando copiado al portapapeles:\n' + texto);
+  } catch (e) {
+    prompt('Copia manualmente el comando:', texto);
+  }
+});
+</script>
+</body>
+</html>
